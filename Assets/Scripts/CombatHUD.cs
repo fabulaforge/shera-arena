@@ -6,9 +6,13 @@ public sealed class CombatHUD : MonoBehaviour
 {
     HealthComponent playerHealth, enemyHealth;
     Image playerFill, enemyFill, guardFill;
+    Image playerPulse, enemyPulse;
+    RectTransform playerFillRect, enemyFillRect, guardFillRect;
     Text playerLabel, enemyLabel, roundLabel, guardLabel, resultLabel;
     GuardiaDashSchera defense;
     ArenaRoundManager rounds;
+    int lastPlayer = -1, lastEnemy = -1;
+    float playerPulseUntil, enemyPulseUntil;
 
     void Awake()
     {
@@ -18,50 +22,63 @@ public sealed class CombatHUD : MonoBehaviour
             GameObject go = new GameObject("Combat HUD Canvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
             go.transform.SetParent(transform, false);
             canvas = go.GetComponent<Canvas>();
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
         }
-        playerLabel = MakeText(canvas.transform, "Player Health", new Vector2(.02f, .98f), new Vector2(260, 24));
-        playerFill = MakeBar(canvas.transform, "Player Bar", new Vector2(.02f, .94f), Color.green);
-        roundLabel = MakeText(canvas.transform, "Round", new Vector2(.02f, .90f), new Vector2(260, 24));
-        enemyLabel = MakeText(canvas.transform, "Enemy Health", new Vector2(.02f, .86f), new Vector2(260, 24));
-        enemyFill = MakeBar(canvas.transform, "Enemy Bar", new Vector2(.02f, .82f), Color.red);
-        guardLabel = MakeText(canvas.transform, "Guard", new Vector2(.02f, .78f), new Vector2(300, 24));
-        guardFill = MakeBar(canvas.transform, "Guard Bar", new Vector2(.02f, .74f), Color.cyan);
-        resultLabel = MakeText(canvas.transform, "Result", new Vector2(.5f, .58f), new Vector2(520, 70));
-        resultLabel.alignment = TextAnchor.MiddleCenter;
-        resultLabel.fontSize = 32;
+        EstiloUIArena.ApplyCanvas(canvas);
+        canvas.sortingOrder = 50;
+
+        Image card = EstiloUIArena.MakeImage("HUD Card", canvas.transform, EstiloUIArena.RoundedSoft, EstiloUIArena.Panel);
+        RectTransform cardRect = card.rectTransform;
+        cardRect.anchorMin = cardRect.anchorMax = new Vector2(0f, 1f);
+        cardRect.pivot = new Vector2(0f, 1f);
+        cardRect.anchoredPosition = new Vector2(28f, -24f);
+        cardRect.sizeDelta = new Vector2(460f, 196f);
+
+        roundLabel = EstiloUIArena.MakeText("Round", card.transform, 20, TextAnchor.MiddleLeft, EstiloUIArena.Accent);
+        PlaceTop(roundLabel.rectTransform, 18f, -14f, 420f, 26f);
+
+        playerLabel = EstiloUIArena.MakeText("Player Health", card.transform, 16, TextAnchor.MiddleLeft, EstiloUIArena.TextPrimary);
+        PlaceTop(playerLabel.rectTransform, 18f, -44f, 380f, 22f);
+        playerFill = MakeBar(card.transform, "Player Bar", -70f, EstiloUIArena.PlayerFill, out playerFillRect, out playerPulse);
+
+        enemyLabel = EstiloUIArena.MakeText("Enemy Health", card.transform, 16, TextAnchor.MiddleLeft, EstiloUIArena.TextPrimary);
+        PlaceTop(enemyLabel.rectTransform, 18f, -100f, 380f, 22f);
+        enemyFill = MakeBar(card.transform, "Enemy Bar", -126f, EstiloUIArena.EnemyFill, out enemyFillRect, out enemyPulse);
+
+        guardLabel = EstiloUIArena.MakeText("Guard", card.transform, 15, TextAnchor.MiddleLeft, EstiloUIArena.TextMuted);
+        PlaceTop(guardLabel.rectTransform, 18f, -154f, 380f, 20f);
+        guardFill = MakeBar(card.transform, "Guard Bar", -176f, EstiloUIArena.GuardFill, out guardFillRect, out _);
+
+        resultLabel = EstiloUIArena.MakeText("Result", canvas.transform, 42, TextAnchor.MiddleCenter, EstiloUIArena.TextPrimary);
+        RectTransform resultRect = resultLabel.rectTransform;
+        resultRect.anchorMin = resultRect.anchorMax = new Vector2(0.5f, 0.58f);
+        resultRect.sizeDelta = new Vector2(520f, 70f);
     }
 
-    Text MakeText(Transform parent, string name, Vector2 anchor, Vector2 size)
+    static void PlaceTop(RectTransform rect, float x, float y, float w, float h)
     {
-        GameObject go = new GameObject(name, typeof(RectTransform), typeof(Text));
-        go.transform.SetParent(parent, false);
-        Text text = go.GetComponent<Text>();
-        text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-        text.color = Color.white;
-        text.fontSize = 16;
-        text.rectTransform.anchorMin = text.rectTransform.anchorMax = anchor;
-        text.rectTransform.pivot = new Vector2(0, 1);
-        text.rectTransform.sizeDelta = size;
-        return text;
+        rect.anchorMin = rect.anchorMax = new Vector2(0f, 1f);
+        rect.pivot = new Vector2(0f, 1f);
+        rect.anchoredPosition = new Vector2(x, y);
+        rect.sizeDelta = new Vector2(w, h);
     }
 
-    Image MakeBar(Transform parent, string name, Vector2 anchor, Color color)
+    Image MakeBar(Transform parent, string name, float y, Sprite fillSprite, out RectTransform fillRect, out Image pulse)
     {
-        GameObject bg = new GameObject(name + " Background", typeof(RectTransform), typeof(Image));
-        bg.transform.SetParent(parent, false);
-        RectTransform rect = bg.GetComponent<RectTransform>();
-        rect.anchorMin = rect.anchorMax = anchor;
-        rect.pivot = new Vector2(0, 1);
-        rect.sizeDelta = new Vector2(220, 16);
-        bg.GetComponent<Image>().color = Color.black;
-        GameObject fill = new GameObject(name + " Fill", typeof(RectTransform), typeof(Image));
-        fill.transform.SetParent(bg.transform, false);
-        RectTransform fr = fill.GetComponent<RectTransform>();
-        fr.anchorMin = Vector2.zero; fr.anchorMax = Vector2.one; fr.offsetMin = fr.offsetMax = Vector2.zero;
-        Image image = fill.GetComponent<Image>();
-        image.color = color; image.type = Image.Type.Filled; image.fillMethod = Image.FillMethod.Horizontal;
-        return image;
+        Image track = EstiloUIArena.MakeImage(name + " Background", parent, EstiloUIArena.Rounded, EstiloUIArena.Track);
+        PlaceTop(track.rectTransform, 18f, y, 384f, 18f);
+        track.gameObject.AddComponent<RectMask2D>();
+
+        Image fill = EstiloUIArena.MakeImage(name + " Fill", track.transform, fillSprite, Color.white);
+        fillRect = fill.rectTransform;
+        fillRect.anchorMin = new Vector2(0f, 0f);
+        fillRect.anchorMax = new Vector2(0f, 1f);
+        fillRect.pivot = new Vector2(0f, 0.5f);
+        fillRect.anchoredPosition = Vector2.zero;
+        fillRect.sizeDelta = new Vector2(384f, 0f);
+
+        pulse = EstiloUIArena.MakeImage(name + " Pulse", track.transform, EstiloUIArena.White, new Color(1f, 1f, 1f, 0f));
+        EstiloUIArena.Stretch(pulse.rectTransform);
+        return fill;
     }
 
     void Update()
@@ -75,6 +92,7 @@ public sealed class CombatHUD : MonoBehaviour
                 if (playerHealth) playerHealth.Changed -= Refresh;
                 playerHealth = found;
                 if (playerHealth) playerHealth.Changed += Refresh;
+                lastPlayer = playerHealth ? playerHealth.Current : -1;
             }
             defense = rounds.player.GetComponent<GuardiaDashSchera>();
         }
@@ -84,20 +102,55 @@ public sealed class CombatHUD : MonoBehaviour
             if (enemyHealth) enemyHealth.Changed -= Refresh;
             enemyHealth = foundEnemy;
             if (enemyHealth) enemyHealth.Changed += Refresh;
+            lastEnemy = enemyHealth ? enemyHealth.Current : -1;
         }
         Refresh(playerHealth); Refresh(enemyHealth);
-        if (playerLabel) playerLabel.text = playerHealth ? $"Shera  {playerHealth.Current}/{playerHealth.Max}" : "Shera  --/--";
-        if (enemyLabel) enemyLabel.text = enemyHealth ? $"{enemyHealth.gameObject.name}  {enemyHealth.Current}/{enemyHealth.Max}" : "Criatura  --/--";
-        if (roundLabel) roundLabel.text = rounds ? $"Ronda {Mathf.Min(rounds.State != null ? rounds.State.checkpointRound : 1, ArenaRoundManager.TotalRounds)}" : "Ronda --";
+        if (playerLabel) playerLabel.text = playerHealth ? $"Shera   {playerHealth.Current}/{playerHealth.Max}" : "Shera   --/--";
+        if (enemyLabel) enemyLabel.text = enemyHealth ? $"{enemyHealth.gameObject.name}   {enemyHealth.Current}/{enemyHealth.Max}" : "Criatura   --/--";
+        if (roundLabel)
+        {
+            if (rounds && rounds.State != null)
+                roundLabel.text = $"RONDA {Mathf.Min(rounds.State.checkpointRound, ArenaRoundManager.TotalRounds)}  ·  {DificultadArena.Nombre(rounds.State.difficulty)}";
+            else
+                roundLabel.text = "RONDA --";
+        }
         if (guardLabel) guardLabel.text = defense && defense.GuardBreakRemaining > 0f ? $"Guardia rota  {defense.GuardBreakRemaining:0.0}s" : defense ? $"Cargas de guardia  {defense.GuardHitsRemaining}/3" : "Guardia --";
-        if (guardFill) guardFill.fillAmount = defense ? Mathf.Clamp01(defense.GuardHitsRemaining / 3f) : 0f;
+        SetBar(guardFillRect, defense ? Mathf.Clamp01(defense.GuardHitsRemaining / 3f) : 0f);
         if (resultLabel) resultLabel.text = rounds && rounds.Defeated ? "DERROTA" : rounds && rounds.Victorious ? "VICTORIA" : "";
+        FadePulse(playerPulse, playerPulseUntil);
+        FadePulse(enemyPulse, enemyPulseUntil);
     }
 
     void Refresh(HealthComponent health)
     {
-        if (health == playerHealth && playerFill) playerFill.fillAmount = health && health.Max > 0 ? (float)health.Current / health.Max : 0f;
-        if (health == enemyHealth && enemyFill) enemyFill.fillAmount = health && health.Max > 0 ? (float)health.Current / health.Max : 0f;
+        if (health == playerHealth && playerFill)
+        {
+            float amount = health && health.Max > 0 ? (float)health.Current / health.Max : 0f;
+            SetBar(playerFillRect, amount);
+            if (health && lastPlayer >= 0 && health.Current < lastPlayer) playerPulseUntil = Time.unscaledTime + 0.28f;
+            if (health) lastPlayer = health.Current;
+        }
+        if (health == enemyHealth && enemyFill)
+        {
+            float amount = health && health.Max > 0 ? (float)health.Current / health.Max : 0f;
+            SetBar(enemyFillRect, amount);
+            if (health && lastEnemy >= 0 && health.Current < lastEnemy) enemyPulseUntil = Time.unscaledTime + 0.28f;
+            if (health) lastEnemy = health.Current;
+        }
+    }
+
+    static void SetBar(RectTransform fill, float amount)
+    {
+        if (!fill) return;
+        fill.sizeDelta = new Vector2(384f * Mathf.Clamp01(amount), 0f);
+    }
+
+    static void FadePulse(Image pulse, float until)
+    {
+        if (!pulse) return;
+        float remain = until - Time.unscaledTime;
+        float alpha = remain > 0f ? Mathf.Clamp01(remain / 0.28f) * 0.55f : 0f;
+        pulse.color = new Color(1f, 1f, 1f, alpha);
     }
 
     void OnDestroy()

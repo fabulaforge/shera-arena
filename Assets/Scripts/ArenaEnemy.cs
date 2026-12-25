@@ -12,7 +12,7 @@ public sealed class ArenaEnemy : MonoBehaviour, ICombatTarget, IObjetivoCorte
     HealthComponent health;
     CorteSchera playerCombat;
     Renderer bodyRenderer;
-    GoblinArenaVisual visual;
+    IArenaVisual visual;
     Color originalColor;
     float nextAttack, attackAt;
     bool telegraphing;
@@ -22,6 +22,7 @@ public sealed class ArenaEnemy : MonoBehaviour, ICombatTarget, IObjetivoCorte
         health = GetComponent<HealthComponent>();
         bodyRenderer = GetComponent<Renderer>();
         visual = GetComponent<GoblinArenaVisual>();
+        if (visual == null) visual = GetComponent<CriaturaClipVisual>();
         if (bodyRenderer) originalColor = bodyRenderer.material.color;
     }
 
@@ -34,7 +35,7 @@ public sealed class ArenaEnemy : MonoBehaviour, ICombatTarget, IObjetivoCorte
             FacePlayer();
             if (Time.time < attackAt) return;
             telegraphing = false;
-            if (visual) visual.Impact();
+            if (visual != null) visual.Impact();
             if (bodyRenderer) bodyRenderer.material.color = originalColor;
             if (distance <= attackRange)
             {
@@ -47,10 +48,15 @@ public sealed class ArenaEnemy : MonoBehaviour, ICombatTarget, IObjetivoCorte
         {
             telegraphing = true;
             attackAt = Time.time + Mathf.Max(.1f, telegraphDuration);
-            if (visual) visual.BeginTelegraph(telegraphDuration);
+            if (visual != null) visual.BeginTelegraph(telegraphDuration);
             FacePlayer();
             if (bodyRenderer) bodyRenderer.material.color = Color.yellow;
         }
+    }
+
+    void FixedUpdate()
+    {
+        KeepOnFloor();
     }
 
     void FacePlayer()
@@ -66,9 +72,47 @@ public sealed class ArenaEnemy : MonoBehaviour, ICombatTarget, IObjetivoCorte
         }
     }
 
+    void KeepOnFloor()
+    {
+        Vector3 origin = transform.position + Vector3.up * 2.5f;
+        float floorY = float.NegativeInfinity;
+        foreach (RaycastHit hit in Physics.RaycastAll(origin, Vector3.down, 8f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+        {
+            if (hit.collider.transform == transform || hit.collider.transform.IsChildOf(transform)) continue;
+            if (hit.normal.y < .7f || hit.collider.GetComponentInParent<CorteSchera>()) continue;
+            if (hit.point.y > floorY) floorY = hit.point.y;
+        }
+        if (float.IsNegativeInfinity(floorY)) return;
+
+        CapsuleCollider capsule = GetComponent<CapsuleCollider>();
+        float bottom = capsule ? capsule.bounds.min.y : transform.position.y;
+        if (bottom >= floorY - .01f && transform.position.y >= floorY - .01f) return;
+
+        Vector3 grounded = transform.position;
+        grounded.y += floorY + .02f - bottom;
+        var body = GetComponent<Rigidbody>();
+        if (body)
+        {
+            body.position = grounded;
+            Vector3 velocity = body.linearVelocity;
+            if (velocity.y < 0f)
+            {
+                velocity.y = 0f;
+                body.linearVelocity = velocity;
+            }
+        }
+        else transform.position = grounded;
+    }
+
     public bool TryReceiveDamage(GameObject attacker, int amount)
     {
-        return attacker != gameObject && health && health.ApplyDamage(amount);
+        bool hit = attacker != gameObject && health && health.ApplyDamage(amount);
+        if (hit)
+        {
+            SonidoImpactoCriatura sonido = GetComponent<SonidoImpactoCriatura>();
+            if (sonido) sonido.Reproducir();
+        }
+        return hit;
     }
 
     public void RecibirCorte(GameObject attacker, int amount) => TryReceiveDamage(attacker, amount);

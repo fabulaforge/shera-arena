@@ -8,7 +8,7 @@ Instala Unity 6000.3.31f1 y abre esta carpeta desde Unity Hub. Abre la escena `A
 
 ## Contenido
 
-El prototipo incluye combate, defensa, esquiva, rondas y una interfaz de salud. Los modelos y animaciones están sujetos a los derechos de sus respectivos creadores. Consulta los avisos de terceros antes de reutilizarlos.
+Shera combate en un coliseo romano con gradas, palco imperial y 220 espectadores animados. La arena tiene 20 rondas con criaturas, sonidos de impacto y puntos de control cada cinco rondas. Al iniciar se elige dificultad Fácil, Normal o Difícil. El menú permite ajustar volumen, iluminación y cámara. Los modelos y animaciones están sujetos a los derechos de sus respectivos creadores. Consulta los avisos de terceros antes de reutilizarlos.
 
 ## Licencia
 

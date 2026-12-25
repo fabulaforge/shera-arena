@@ -36,7 +36,7 @@ public sealed class ArenaFlow : MonoBehaviour
         rounds = manager;
         Entry entry = nextEntry;
         nextEntry = Entry.Main;
-        if (entry == Entry.New) StartNew();
+        if (entry == Entry.New) ChooseDifficulty();
         else if (entry == Entry.Continue) StartContinue();
         else MainMenu();
     }
@@ -67,18 +67,49 @@ public sealed class ArenaFlow : MonoBehaviour
     {
         bool available = HasCheckpoint(out int round);
         Screen("SHERA", "ARENA", true);
-        ButtonAt("Iniciar partida", .55f, () => {
-            if (available) ConfirmNew(); else StartNew();
+        BotonPortada("Iniciar partida", .18f, () => {
+            if (available) ConfirmNew(); else ChooseDifficulty();
         });
-        ButtonAt(available ? "Continuar · ronda " + round : "Continuar", .44f, StartContinue, available);
-        ButtonAt("Salir", .33f, Quit);
+        string continueLabel = "Continuar";
+        if (available)
+        {
+            RoundState saved = new PlayerPrefsCheckpointStore().Load();
+            continueLabel = "Continuar · ronda " + round + " · " + DificultadArena.Nombre(saved.difficulty);
+        }
+        BotonPortada(available ? continueLabel : "Continuar", .40f, StartContinue, available);
+        BotonPortada("Ajustes", .62f, AbrirAjustes);
+        BotonPortada("Salir", .84f, Quit);
+    }
+
+    void AbrirAjustes()
+    {
+        MenuAjustesArena.Abrir(3200, null);
+    }
+
+    void BotonPortada(string label, float x, UnityEngine.Events.UnityAction action, bool enabled = true)
+    {
+        Color color = label.IndexOf("Salir", System.StringComparison.OrdinalIgnoreCase) >= 0 ? EstiloUIArena.Danger : EstiloUIArena.Neutral;
+        Button button = EstiloUIArena.MakeButton(label, panel, label, color, action, enabled);
+        RectTransform r = button.GetComponent<RectTransform>();
+        r.anchorMin = r.anchorMax = new Vector2(x, .12f);
+        r.sizeDelta = new Vector2(340, 72);
+        r.anchoredPosition = Vector2.zero;
     }
 
     void ConfirmNew()
     {
         Screen("NUEVA PARTIDA", "Se reemplazará el punto de guardado actual.");
-        ButtonAt("Empezar de cero", .49f, StartNew);
+        ButtonAt("Empezar de cero", .49f, ChooseDifficulty);
         ButtonAt("Cancelar", .38f, MainMenu);
+    }
+
+    void ChooseDifficulty()
+    {
+        Screen("DIFICULTAD", "Elige cómo de dura será la arena.");
+        ButtonAt("Fácil", .54f, () => ComenzarPartida(DificultadArena.Facil));
+        ButtonAt("Normal", .43f, () => ComenzarPartida(DificultadArena.Normal));
+        ButtonAt("Difícil", .32f, () => ComenzarPartida(DificultadArena.Dificil));
+        ButtonAt("Volver", .21f, MainMenu);
     }
 
     void Retry()
@@ -88,9 +119,14 @@ public sealed class ArenaFlow : MonoBehaviour
 
     void StartNew()
     {
+        ComenzarPartida(DificultadArena.Normal);
+    }
+
+    void ComenzarPartida(int difficulty)
+    {
         new PlayerPrefsCheckpointStore().Clear();
         CloseScreen();
-        rounds.Begin(false);
+        rounds.Begin(false, difficulty);
     }
 
     void StartContinue()
@@ -129,17 +165,13 @@ public sealed class ArenaFlow : MonoBehaviour
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
         EnsureEvents();
-        font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        font = EstiloUIArena.Font;
         canvasRoot = new GameObject("Arena Flow", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
         Canvas canvas = canvasRoot.GetComponent<Canvas>();
-        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        EstiloUIArena.ApplyCanvas(canvas);
         canvas.sortingOrder = 3000;
-        CanvasScaler scaler = canvasRoot.GetComponent<CanvasScaler>();
-        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-        scaler.referenceResolution = new Vector2(1920, 1080);
-        scaler.matchWidthOrHeight = .5f;
         panel = canvasRoot.transform;
-        Image background = ImageAt(panel, "Fondo", preview ? new Color(.035f,.04f,.055f,.02f) : new Color(.035f,.04f,.055f,.97f));
+        Image background = ImageAt(panel, "Fondo", preview ? new Color(.03f,.05f,.09f,.08f) : EstiloUIArena.Overlay);
         Stretch(background.rectTransform);
         if (preview)
         {
@@ -153,20 +185,15 @@ public sealed class ArenaFlow : MonoBehaviour
         }
         else
         {
-        if (!splatter) splatter = MakeSplatter();
-        GameObject blood = new GameObject("Manchas", typeof(RectTransform), typeof(RawImage));
-        blood.transform.SetParent(panel, false);
-        RawImage ink = blood.GetComponent<RawImage>();
-        ink.texture = splatter;
-        ink.raycastTarget = false;
-        Stretch(ink.rectTransform);
+            Image card = EstiloUIArena.MakeImage("Tarjeta", panel, EstiloUIArena.RoundedSoft, EstiloUIArena.Panel);
+            Rect(card.rectTransform, .50f, 620, 520);
         }
-        Text heading = TextAt(panel, title, preview ? 108 : 76, preview ? .90f : .78f, new Color(.94f,.87f,.79f));
+        Text heading = TextAt(panel, title, preview ? 108 : 64, preview ? .90f : .74f, EstiloUIArena.TextPrimary);
         heading.fontStyle = FontStyle.Bold;
-        TextAt(panel, subtitle, 28, preview ? .82f : .69f, new Color(.78f,.74f,.7f));
+        TextAt(panel, subtitle, 26, preview ? .82f : .66f, EstiloUIArena.TextMuted);
         if (preview) return;
-        Image line = ImageAt(panel, "Separador", new Color(.58f,.15f,.12f,1));
-        Rect(line.rectTransform, .64f, 520, 3);
+        Image line = ImageAt(panel, "Separador", EstiloUIArena.Accent);
+        Rect(line.rectTransform, .62f, 280, 4);
     }
 
     void CloseScreen()
@@ -202,45 +229,31 @@ public sealed class ArenaFlow : MonoBehaviour
 
     void ButtonAt(string label, float y, UnityEngine.Events.UnityAction action, bool enabled = true)
     {
-        Image image = ImageAt(panel, label, new Color(.16f,.19f,.24f,1));
+        Color color = label.IndexOf("Salir", System.StringComparison.OrdinalIgnoreCase) >= 0 ? EstiloUIArena.Danger : EstiloUIArena.Neutral;
+        Button button = EstiloUIArena.MakeButton(label, panel, label, color, action, enabled);
+        RectTransform r = button.GetComponent<RectTransform>();
         if (mainLayout)
         {
             float x = y > .5f ? .25f : y > .4f ? .5f : .75f;
-            RectTransform r = image.rectTransform;
             r.anchorMin = r.anchorMax = new Vector2(x, .12f);
-            r.sizeDelta = new Vector2(350, 76);
+            r.sizeDelta = new Vector2(350, 72);
             r.anchoredPosition = Vector2.zero;
         }
-        else Rect(image.rectTransform, y, 480, 76);
-        Button button = image.gameObject.AddComponent<Button>();
-        button.interactable = enabled;
-        button.onClick.AddListener(action);
-        Text text = new GameObject("Texto", typeof(RectTransform), typeof(Text)).GetComponent<Text>();
-        text.transform.SetParent(image.transform, false);
-        text.font = font;
-        text.fontSize = 29;
-        text.alignment = TextAnchor.MiddleCenter;
-        text.color = enabled ? Color.white : Color.gray;
-        text.text = label;
-        text.raycastTarget = false;
-        Stretch(text.rectTransform);
+        else Rect(r, y, 420, 68);
     }
 
     Text TextAt(Transform parent, string value, int size, float y, Color color)
     {
-        var go = new GameObject("Texto", typeof(RectTransform), typeof(Text));
-        go.transform.SetParent(parent, false);
-        Text t = go.GetComponent<Text>();
-        t.font = font; t.fontSize = size; t.text = value; t.color = color;
-        t.alignment = TextAnchor.MiddleCenter; t.raycastTarget = false;
+        Text t = EstiloUIArena.MakeText("Texto", parent, size, TextAnchor.MiddleCenter, color);
+        t.text = value;
         Rect(t.rectTransform, y, 1200, 100);
         return t;
     }
     static Image ImageAt(Transform parent, string name, Color color)
     {
-        var go = new GameObject(name, typeof(RectTransform), typeof(Image));
-        go.transform.SetParent(parent, false);
-        Image image = go.GetComponent<Image>(); image.color = color; return image;
+        Image image = EstiloUIArena.MakeImage(name, parent, EstiloUIArena.White, color);
+        image.raycastTarget = name == "Fondo";
+        return image;
     }
     static void Rect(RectTransform r, float y, float w, float h)
     { r.anchorMin = r.anchorMax = new Vector2(.5f, y); r.sizeDelta = new Vector2(w,h); r.anchoredPosition = Vector2.zero; }

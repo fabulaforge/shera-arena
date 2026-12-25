@@ -71,8 +71,10 @@ public sealed class MovimientoArena : MonoBehaviour
         if (mouse != null && Cursor.lockState == CursorLockMode.Locked && (!Orbitando || mouse.rightButton.isPressed))
         {
             Vector2 d = mouse.delta.ReadValue();
-            yaw += d.x * .18f;
-            pitch = Mathf.Clamp(pitch - d.y * .14f, 3, 55);
+            float sensibilidad = AjustesArena.Sensibilidad;
+            yaw += d.x * .18f * sensibilidad;
+            float ejeY = AjustesArena.InvertirY ? d.y : -d.y;
+            pitch = Mathf.Clamp(pitch + ejeY * .14f * sensibilidad, 3, 55);
         }
         if (k != null)
         {
@@ -100,7 +102,7 @@ public sealed class MovimientoArena : MonoBehaviour
         }
         var rot = Quaternion.Euler(angulo * Mathf.Rad2Deg, yaw, 0);
         camara.transform.SetPositionAndRotation(punto - rot * Vector3.forward * distancia, rot);
-        camara.fieldOfView = 52;
+        camara.fieldOfView = AjustesArena.CampoVision;
         camara.nearClipPlane = .045f;
     }
 

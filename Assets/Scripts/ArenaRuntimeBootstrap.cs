@@ -26,6 +26,7 @@ public static class ArenaRuntimeBootstrap
     static void Install()
     {
         if (installing) return;
+        EnsureArenaFloor();
         if (Object.FindAnyObjectByType<ArenaRoundManager>()) return;
         installing = true;
         try
@@ -58,5 +59,16 @@ public static class ArenaRuntimeBootstrap
         {
             installing = false;
         }
+    }
+
+    static void EnsureArenaFloor()
+    {
+        GameObject arena = GameObject.Find("Arena romana");
+        if (!arena) return;
+        BoxCollider floor = arena.GetComponent<BoxCollider>();
+        if (!floor) floor = arena.AddComponent<BoxCollider>();
+        floor.isTrigger = false;
+        floor.size = new Vector3(15f, 2f, 15f);
+        floor.center = new Vector3(0f, -1f, 0f);
     }
 }

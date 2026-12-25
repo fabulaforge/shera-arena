@@ -23,6 +23,9 @@ public sealed class RoundState
 
     public int savedPlayerHealth = 100;
 
+    // 0 Normal, 1 Fácil, 2 Difícil. Missing JSON stays Normal.
+    public int difficulty = 0;
+
     // Retained so existing code and legacy v1 JSON remain compatible.
     public float healthMultiplier = 1f;
     public float damageMultiplier = 1f;
@@ -128,6 +131,7 @@ public sealed class PlayerPrefsCheckpointStore : ICheckpointStore
         state.damageRanks = Mathf.Clamp(Mathf.RoundToInt((state.damageMultiplier - 1f) / .05f), 0, MaxRank);
         state.armorRanks = 0;
         state.dashRanks = 0;
+        state.difficulty = DificultadArena.Normal;
         state.savedPlayerHealth = Mathf.Clamp(state.savedPlayerHealth, 0, 100);
         state.schemaVersion = 2;
     }
@@ -139,6 +143,7 @@ public sealed class PlayerPrefsCheckpointStore : ICheckpointStore
         state.damageRanks = Mathf.Clamp(state.damageRanks, 0, MaxRank);
         state.armorRanks = Mathf.Clamp(state.armorRanks, 0, MaxRank);
         state.dashRanks = Mathf.Clamp(state.dashRanks, 0, MaxRank);
+        state.difficulty = DificultadArena.Clamp(state.difficulty);
         state.savedPlayerHealth = Mathf.Clamp(state.savedPlayerHealth, 0, RoundState.MaxHealth(state.checkpointRound));
         if (!Finite(state.healthMultiplier)) state.healthMultiplier = 1f;
         if (!Finite(state.damageMultiplier)) state.damageMultiplier = 1f;

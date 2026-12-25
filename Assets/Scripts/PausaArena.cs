@@ -22,6 +22,8 @@ public sealed class PausaArena : MonoBehaviour
     bool stateSaved;
     GameObject menuRoot;
     Text heading;
+    Button skipButton;
+    Text skipLabel;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetStatics()
@@ -77,6 +79,7 @@ public sealed class PausaArena : MonoBehaviour
 
     void Update()
     {
+        if (MenuAjustesArena.IsOpen) return;
         if (!ArenaFlow.IsMenuOpen && !LevelChoiceArena.IsChoosing && Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
         {
             if (IsPaused) Resume();
@@ -111,6 +114,7 @@ public sealed class PausaArena : MonoBehaviour
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
         if (heading) heading.text = "Pausa";
+        RefreshSkipButton();
         if (menuRoot) menuRoot.SetActive(true);
     }
 
@@ -139,6 +143,7 @@ public sealed class PausaArena : MonoBehaviour
         AudioListener.pause = savedAudioPaused;
         Cursor.lockState = savedCursorLockState;
         Cursor.visible = savedCursorVisible;
+        if (MenuAjustesArena.IsOpen) MenuAjustesArena.Cerrar();
         if (menuRoot) menuRoot.SetActive(false);
     }
 
@@ -149,13 +154,8 @@ public sealed class PausaArena : MonoBehaviour
         var canvasObject = new GameObject("PausaArena Canvas", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
         canvasObject.transform.SetParent(transform, false);
         Canvas canvas = canvasObject.GetComponent<Canvas>();
-        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        EstiloUIArena.ApplyCanvas(canvas);
         canvas.sortingOrder = 1000;
-
-        CanvasScaler scaler = canvasObject.GetComponent<CanvasScaler>();
-        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-        scaler.referenceResolution = new Vector2(1920f, 1080f);
-        scaler.matchWidthOrHeight = 0.5f;
 
         menuRoot = new GameObject("Panel de pausa", typeof(RectTransform), typeof(Image));
         menuRoot.transform.SetParent(canvasObject.transform, false);
@@ -164,17 +164,53 @@ public sealed class PausaArena : MonoBehaviour
         panelRect.anchorMax = Vector2.one;
         panelRect.offsetMin = Vector2.zero;
         panelRect.offsetMax = Vector2.zero;
-        menuRoot.GetComponent<Image>().color = new Color(0f, 0f, 0f, 0.72f);
+        Image overlay = menuRoot.GetComponent<Image>();
+        overlay.sprite = EstiloUIArena.White;
+        overlay.color = EstiloUIArena.Overlay;
 
-        Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-        heading = CreateText("Título", menuRoot.transform, font, 42, TextAnchor.MiddleCenter, Color.white);
-        SetRect(heading.rectTransform, new Vector2(0.5f, 0.72f), new Vector2(0.5f, 0.72f), new Vector2(440f, 80f), Vector2.zero);
+        Image card = EstiloUIArena.MakeImage("Tarjeta de pausa", menuRoot.transform, EstiloUIArena.RoundedSoft, EstiloUIArena.Panel);
+        EstiloUIArena.Place(card.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(460f, 520f), Vector2.zero);
+
+        heading = EstiloUIArena.MakeText("Título", card.transform, 40, TextAnchor.MiddleCenter, EstiloUIArena.TextPrimary);
+        EstiloUIArena.Place(heading.rectTransform, new Vector2(0.5f, 0.88f), new Vector2(400f, 64f), Vector2.zero);
         heading.text = "Pausa";
 
-        CreateButton("Continuar", menuRoot.transform, font, "Continuar", true, Resume, 0.55f);
-        CreateButton("Ajustes", menuRoot.transform, font, "Ajustes", false, null, 0.43f);
-        CreateButton("Salir del juego", menuRoot.transform, font, "Salir del juego", true, QuitGame, 0.31f);
+        CreateButton("Reanudar la partida", card.transform, "Reanudar la partida", EstiloUIArena.Resume, Resume, 0.72f);
+        skipButton = CreateButton("Saltar nivel", card.transform, "Saltar nivel", EstiloUIArena.Skip, SkipLevel, 0.56f);
+        skipLabel = skipButton.GetComponentInChildren<Text>();
+        CreateButton("Ajustes", card.transform, "Ajustes", EstiloUIArena.Neutral, OpenSettings, 0.40f);
+        CreateButton("Salir del juego", card.transform, "Salir del juego", EstiloUIArena.Danger, QuitGame, 0.24f);
         menuRoot.SetActive(false);
+    }
+
+    void RefreshSkipButton()
+    {
+        ArenaRoundManager rounds = Object.FindAnyObjectByType<ArenaRoundManager>();
+        bool canSkip = rounds && rounds.CanSkipRound;
+        EstiloUIArena.PaintButton(skipButton, EstiloUIArena.Skip, canSkip);
+        if (skipLabel) skipLabel.color = canSkip ? EstiloUIArena.TextPrimary : EstiloUIArena.TextMuted;
+    }
+
+    void OpenSettings()
+    {
+        if (!IsPaused) return;
+        if (menuRoot) menuRoot.SetActive(false);
+        MenuAjustesArena.Abrir(1200, () =>
+        {
+            if (IsPaused && menuRoot) menuRoot.SetActive(true);
+        });
+    }
+
+    void SkipLevel()
+    {
+        if (!IsPaused) return;
+        ArenaRoundManager rounds = Object.FindAnyObjectByType<ArenaRoundManager>();
+        if (!rounds || !rounds.SkipRound())
+        {
+            RefreshSkipButton();
+            return;
+        }
+        Resume();
     }
 
     static void EnsureEventSystem()
@@ -200,46 +236,11 @@ public sealed class PausaArena : MonoBehaviour
         inputModule.enabled = true;
     }
 
-    void CreateButton(string objectName, Transform parent, Font font, string label, bool interactable, UnityEngine.Events.UnityAction action, float y)
+    Button CreateButton(string objectName, Transform parent, string label, Color color, UnityEngine.Events.UnityAction action, float y)
     {
-        var buttonObject = new GameObject(objectName, typeof(RectTransform), typeof(Image), typeof(Button));
-        buttonObject.transform.SetParent(parent, false);
-        SetRect(buttonObject.GetComponent<RectTransform>(), new Vector2(0.5f, y), new Vector2(0.5f, y), new Vector2(360f, 68f), Vector2.zero);
-
-        Image image = buttonObject.GetComponent<Image>();
-        image.color = interactable ? new Color(0.16f, 0.23f, 0.31f, 0.96f) : new Color(0.18f, 0.18f, 0.18f, 0.8f);
-        Button button = buttonObject.GetComponent<Button>();
-        button.interactable = interactable;
-        if (action != null) button.onClick.AddListener(action);
-
-        Text text = CreateText("Texto", buttonObject.transform, font, 26, TextAnchor.MiddleCenter, interactable ? Color.white : new Color(0.62f, 0.62f, 0.62f));
-        RectTransform textRect = text.rectTransform;
-        textRect.anchorMin = Vector2.zero;
-        textRect.anchorMax = Vector2.one;
-        textRect.offsetMin = Vector2.zero;
-        textRect.offsetMax = Vector2.zero;
-        text.text = label;
-    }
-
-    static Text CreateText(string objectName, Transform parent, Font font, int size, TextAnchor alignment, Color color)
-    {
-        var textObject = new GameObject(objectName, typeof(RectTransform), typeof(Text));
-        textObject.transform.SetParent(parent, false);
-        Text text = textObject.GetComponent<Text>();
-        text.font = font;
-        text.fontSize = size;
-        text.alignment = alignment;
-        text.color = color;
-        text.raycastTarget = false;
-        return text;
-    }
-
-    static void SetRect(RectTransform rect, Vector2 anchorMin, Vector2 anchorMax, Vector2 size, Vector2 position)
-    {
-        rect.anchorMin = anchorMin;
-        rect.anchorMax = anchorMax;
-        rect.sizeDelta = size;
-        rect.anchoredPosition = position;
+        Button button = EstiloUIArena.MakeButton(objectName, parent, label, color, action);
+        EstiloUIArena.Place(button.GetComponent<RectTransform>(), new Vector2(0.5f, y), new Vector2(360f, 64f), Vector2.zero);
+        return button;
     }
 
     static void QuitGame()

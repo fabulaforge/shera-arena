@@ -26,6 +26,9 @@ public sealed class ArenaRoundManager : MonoBehaviour
     public bool Defeated { get; private set; }
     public bool Victorious { get; private set; }
     public ArenaEnemy CurrentEnemy => enemy;
+    public bool CanSkipRound =>
+        State != null && !Defeated && !Victorious && !advancing &&
+        State.checkpointRound >= 1 && State.checkpointRound < TotalRounds && enemy;
 
     public int DamageRanks { get; private set; }
     public int ArmorRanks { get; private set; }
@@ -47,8 +50,14 @@ public sealed class ArenaRoundManager : MonoBehaviour
 
     public void Begin(bool resume)
     {
+        Begin(resume, DificultadArena.Normal);
+    }
+
+    public void Begin(bool resume, int difficulty)
+    {
         store = new PlayerPrefsCheckpointStore();
-        State = resume ? store.Load() : new RoundState();
+        State = resume ? store.Load() : new RoundState { difficulty = DificultadArena.Clamp(difficulty) };
+        State.difficulty = DificultadArena.Clamp(State.difficulty);
         DamageRanks = State.damageRanks;
         ArmorRanks = State.armorRanks;
         DashRanks = State.dashRanks;
@@ -88,14 +97,20 @@ public sealed class ArenaRoundManager : MonoBehaviour
 
     public static RoundDefinition Definition(int round)
     {
+        return Definition(round, DificultadArena.Normal);
+    }
+
+    public static RoundDefinition Definition(int round, int difficulty)
+    {
         round = Mathf.Clamp(round, 1, TotalRounds);
+        difficulty = DificultadArena.Clamp(difficulty);
 
         return new RoundDefinition
         {
             round = round,
             name = EnemyNames[round - 1],
-            enemyHealth = Mathf.Max(1, Mathf.RoundToInt((100f + 4f * (round - 1) + (round == TotalRounds ? 104f : 0f)))),
-            enemyDamage = Mathf.Max(1, Mathf.RoundToInt(25f) )
+            enemyHealth = Mathf.Max(1, DificultadArena.Vida(round, difficulty)),
+            enemyDamage = Mathf.Max(1, DificultadArena.Dano(round, difficulty))
         };
     }
 
@@ -127,7 +142,7 @@ public sealed class ArenaRoundManager : MonoBehaviour
         body.useGravity = true;
         body.constraints = RigidbodyConstraints.FreezeRotation;
         body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
-        RoundDefinition definition = Definition(round);
+        RoundDefinition definition = Definition(round, State != null ? State.difficulty : DificultadArena.Normal);
         creature.name = definition.name;
         Vector3 face = player.position - position;
         face.y = 0f;
@@ -137,10 +152,48 @@ public sealed class ArenaRoundManager : MonoBehaviour
         hp.Restore(definition.enemyHealth);
         if (round == 1 || round == 6) GoblinModeloArena.Crear(creature);
         if (round == 2 || round == 8) GoblinModeloArena.Crear(creature, true, round == 8);
+        if (round == 3) CriaturaModeloArena.Crear(creature, "Lobo/Lobo", "Lobo/Lobo_Color", 1.05f);
+        if (round == 4) CriaturaModeloArena.Crear(creature, "Esqueleto/Esqueleto", "Esqueleto/Esqueleto_Color", 1.55f);
+        if (round == 5) CriaturaModeloArena.Crear(creature, "Orco/Orco", "Orco/Orco_Color", 1.70f);
+        if (round == 7) CriaturaModeloArena.Crear(creature, "Jabali/Jabali", "Jabali/Jabali_Color", 0.95f);
+        if (round == 9) CriaturaModeloArena.Crear(creature, "Bandido/Bandido", "Bandido/Bandido_Color", 1.66f);
+        if (round == 10) CriaturaModeloArena.Crear(creature, "Troll/Troll", "Troll/Troll_Color", 1.84f);
+        if (round == 11) CriaturaModeloArena.Crear(creature, "Lagarto/Lagarto", "Lagarto/Lagarto_Color", 1.66f);
+        if (round == 12) CriaturaModeloArena.Crear(creature, "Hiena/Hiena", "Hiena/Hiena_Color", 0.90f);
+        if (round == 13) CriaturaModeloArena.Crear(creature, "Hobgoblin/Hobgoblin", "Hobgoblin/Hobgoblin_Color", 1.59f);
+        if (round == 14) CriaturaModeloArena.Crear(creature, "Escorpion/Escorpion", "Escorpion/Escorpion_Color", 0.85f);
+        if (round == 15) CriaturaModeloArena.Crear(creature, "Ogro/Ogro", "Ogro/Ogro_Color", 2.05f);
+        if (round == 16) CriaturaModeloArena.Crear(creature, "Caballero/Caballero", "Caballero/Caballero_Color", 1.65f);
+        if (round == 17) CriaturaModeloArena.Crear(creature, "JabaliAcorazado/JabaliAcorazado", "JabaliAcorazado/JabaliAcorazado_Color", 1.00f);
+        if (round == 18) CriaturaModeloArena.Crear(creature, "Minotauro/Minotauro", "Minotauro/Minotauro_Color", 1.89f);
+        if (round == 19) CriaturaModeloArena.Crear(creature, "TrollBerserker/TrollBerserker", "TrollBerserker/TrollBerserker_Color", 1.84f);
+        if (round == 20) CriaturaModeloArena.Crear(creature, "SenorOrco/SenorOrco", "SenorOrco/SenorOrco_Color", 1.87f);
         enemy = creature.AddComponent<ArenaEnemy>();
         enemy.player = player;
         enemy.damage = definition.enemyDamage;
+        creature.AddComponent<SonidoImpactoCriatura>().Preparar(round);
         hp.Died += OnEnemyDied;
+    }
+
+    /// <summary>Temporary tour control: leave the current creature and start the next round.</summary>
+    public bool SkipRound()
+    {
+        if (!CanSkipRound) return false;
+
+        advancing = true;
+        if (enemy)
+        {
+            HealthComponent hp = enemy.GetComponent<HealthComponent>();
+            if (hp) hp.Died -= OnEnemyDied;
+            enemy.gameObject.SetActive(false);
+            Destroy(enemy.gameObject);
+            enemy = null;
+        }
+
+        State.checkpointRound++;
+        StartRound(State.checkpointRound);
+        advancing = false;
+        return CurrentEnemy;
     }
 
     void OnEnemyDied(HealthComponent dead)

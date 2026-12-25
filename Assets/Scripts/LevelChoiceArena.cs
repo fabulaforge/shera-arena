@@ -88,74 +88,35 @@ public static class LevelChoiceArena
     {
         uiRoot = new GameObject("LevelChoiceArena UI", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
         Canvas canvas = uiRoot.GetComponent<Canvas>();
-        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        EstiloUIArena.ApplyCanvas(canvas);
         canvas.sortingOrder = 2000;
 
-        CanvasScaler scaler = uiRoot.GetComponent<CanvasScaler>();
-        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-        scaler.referenceResolution = new Vector2(1920f, 1080f);
-        scaler.matchWidthOrHeight = 0.5f;
-
-        Image backdrop = CreateImage("Backdrop", uiRoot.transform, new Color(0f, 0f, 0f, 0.82f));
+        Image backdrop = EstiloUIArena.MakeImage("Backdrop", uiRoot.transform, EstiloUIArena.White, EstiloUIArena.Overlay);
+        backdrop.raycastTarget = true;
         Stretch(backdrop.rectTransform);
 
-        Text title = CreateText("Elige una mejora", uiRoot.transform, 40, TextAnchor.MiddleCenter);
+        Text title = EstiloUIArena.MakeText("Elige una mejora", uiRoot.transform, 40, TextAnchor.MiddleCenter, EstiloUIArena.TextPrimary);
+        title.text = "Elige una mejora";
         RectTransform titleRect = title.rectTransform;
         titleRect.anchorMin = titleRect.anchorMax = new Vector2(0.5f, 0.72f);
         titleRect.sizeDelta = new Vector2(900f, 100f);
 
-        Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        Color[] accents = { EstiloUIArena.Danger, EstiloUIArena.Resume, EstiloUIArena.Accent };
         for (int i = 0; i < ChoiceNames.Length; i++)
         {
             int index = i;
-            GameObject buttonObject = new GameObject("Choice " + (i + 1), typeof(RectTransform), typeof(Image), typeof(Button));
-            buttonObject.transform.SetParent(uiRoot.transform, false);
-            RectTransform buttonRect = buttonObject.GetComponent<RectTransform>();
+            Button button = EstiloUIArena.MakeButton("Choice " + (i + 1), uiRoot.transform, "", accents[i], () => Select(index));
+            RectTransform buttonRect = button.GetComponent<RectTransform>();
             buttonRect.anchorMin = buttonRect.anchorMax = new Vector2(0.5f, 0.51f);
             buttonRect.anchoredPosition = new Vector2((i - 1) * 390f, 0f);
             buttonRect.sizeDelta = new Vector2(340f, 250f);
 
-            Image buttonImage = buttonObject.GetComponent<Image>();
-            buttonImage.color = new Color(0.12f, 0.2f, 0.29f, 1f);
-            Button button = buttonObject.GetComponent<Button>();
-            ColorBlock colors = button.colors;
-            colors.normalColor = new Color(0.12f, 0.2f, 0.29f, 1f);
-            colors.highlightedColor = new Color(0.22f, 0.38f, 0.52f, 1f);
-            colors.pressedColor = new Color(0.08f, 0.14f, 0.21f, 1f);
-            button.colors = colors;
-            button.onClick.AddListener(() => Select(index));
-
-            Text label = CreateText(ChoiceNames[i] + "\n\n" + ChoiceDescriptions[i], buttonObject.transform, 25, TextAnchor.MiddleCenter);
-            label.font = font;
-            label.rectTransform.anchorMin = Vector2.zero;
-            label.rectTransform.anchorMax = Vector2.one;
+            Text label = button.GetComponentInChildren<Text>();
+            label.fontSize = 24;
+            label.text = ChoiceNames[i] + "\n\n" + ChoiceDescriptions[i];
             label.rectTransform.offsetMin = new Vector2(18f, 18f);
             label.rectTransform.offsetMax = new Vector2(-18f, -18f);
-            label.raycastTarget = false;
         }
-    }
-
-    static Image CreateImage(string objectName, Transform parent, Color color)
-    {
-        GameObject go = new GameObject(objectName, typeof(RectTransform), typeof(Image));
-        go.transform.SetParent(parent, false);
-        Image image = go.GetComponent<Image>();
-        image.color = color;
-        return image;
-    }
-
-    static Text CreateText(string value, Transform parent, int size, TextAnchor alignment)
-    {
-        GameObject go = new GameObject("Text", typeof(RectTransform), typeof(Text));
-        go.transform.SetParent(parent, false);
-        Text text = go.GetComponent<Text>();
-        text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-        text.fontSize = size;
-        text.alignment = alignment;
-        text.color = Color.white;
-        text.text = value;
-        text.raycastTarget = false;
-        return text;
     }
 
     static void Stretch(RectTransform rect)

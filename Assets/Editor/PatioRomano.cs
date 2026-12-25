@@ -63,7 +63,7 @@ public static class PatioRomano {
    bed.GetComponent<Renderer>().sharedMaterial=Paint("Tierra",new Color(.41f,.29f,.18f));
    Object.DestroyImmediate(bed.GetComponent<CapsuleCollider>());
    var floor=root.AddComponent<BoxCollider>();
-   floor.size=new Vector3(15,.3f,15); floor.center=Vector3.down*.15f;
+   floor.size=new Vector3(15,2f,15); floor.center=Vector3.down;
    for(int i=0;i<48;i++){
      if(i>=11 && i<=13)continue; float a=i*PI/24;
      var o=new GameObject("Limite "+i);

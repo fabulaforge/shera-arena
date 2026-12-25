@@ -2,7 +2,7 @@ using UnityEngine;
 
 /// <summary>Visual-only timing for the Goblin. ArenaEnemy remains the sole damage authority.</summary>
 [DisallowMultipleComponent]
-public sealed class GoblinArenaVisual : MonoBehaviour
+public sealed class GoblinArenaVisual : MonoBehaviour, IArenaVisual
 {
     [SerializeField, Min(.1f)] float recoverySeconds = .45f;
     [SerializeField] Vector3 stickLocalPosition = Vector3.zero;
